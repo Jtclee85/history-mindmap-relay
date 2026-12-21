@@ -1,0 +1,17 @@
+{
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/teacher",
+      "destination": "/teacher.html"
+    }
+  ],
+  "functions": {
+    "api/rpc.js": {
+      "includeFiles": "lib/answers.json"
+    }
+  },
+  "regions": [
+    "sin1"
+  ]
+}
