@@ -11,5 +11,5 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": { "node": "22.x" }
 }
