@@ -1,4 +1,5 @@
 import { rpc, loadUnits, TEAM, h, rankTeams, poller, fmtElapsed, mapFor } from '/common.js';
+import { createBgm } from '/bgm.js';
 
 const app = document.getElementById('app');
 const dlg = document.getElementById('dlg');
@@ -16,6 +17,27 @@ let dragging = false;
 let menuOpen = false;
 let lastSolved = {};    // team -> solved count, for the score pulse
 let showRoster = false; // roster drawer during play
+const bgm = createBgm();
+const MKEY = 'mm-relay-music';
+let musicOn = (() => { try { return localStorage.getItem(MKEY) !== 'off'; } catch { return true; } })();
+let finishedSeen = null;  // teams already across the line, for the finish jingle
+function setMusic(on) {
+  musicOn = on;
+  try { localStorage.setItem(MKEY, on ? 'on' : 'off'); } catch {}
+  if (on && data?.room.status === 'playing') bgm.start(); else bgm.stop();
+  patchMusicBtn();
+}
+function patchMusicBtn() {
+  const b = raceRefs?.musicBtn;
+  if (!b) return;
+  b.textContent = bgm.playing ? '배경 음악 끄기' : '배경 음악 켜기';
+  b.setAttribute('aria-pressed', String(bgm.playing));
+}
+// Browsers only allow sound after a click: the first click anywhere starts the music.
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest?.('.music-btn')) return;
+  if (musicOn && data?.room.status === 'playing' && !bgm.playing) bgm.start().then(patchMusicBtn);
+});
 
 let toastTimer;
 function toast(msg) {
@@ -315,6 +337,7 @@ function patchLobby() {
 async function start() {
   const un = data.students.filter((s) => !s.team).length;
   if (un && !confirm(`아직 모둠이 없는 학생이 ${un}명 있어요. 이 학생들은 모둠이 정해질 때까지 기다려요. 시작할까요?`)) return;
+  if (musicOn) bgm.start();
   await act('setStatus', { status: 'playing' });
 }
 
@@ -332,6 +355,7 @@ let raceRefs = {};
 function buildRace() {
   raceRefs = { lanes: new Map(), rows: new Map() };
   lastSolved = {};
+  finishedSeen = null;
   const n = data.room.teamCount;
   raceRefs.clock = h('span', { class: 'clock' });
   raceRefs.phase = h('span', { class: 'phase' });
@@ -360,6 +384,7 @@ function buildRace() {
   raceRefs.feed = h('ol', { class: 'feed' });
   raceRefs.showRace = h('input', { type: 'checkbox', id: 'show-race', onchange: (e) => act('setShowRace', { showRace: e.target.checked }) });
   raceRefs.endBtn = h('button', { class: 'btn-chalk primary', type: 'button', onclick: toggleEnd });
+  raceRefs.musicBtn = h('button', { class: 'btn-chalk music-btn', type: 'button', onclick: () => setMusic(!bgm.playing) });
   raceRefs.roster = showRoster ? h('section', { class: 'roster-drawer' }) : null;
 
   app.replaceChildren(h('div', { class: 'board race' },
@@ -390,6 +415,7 @@ function buildRace() {
       inviteBtn(),
       h('label', { class: 'check', for: 'show-race' }, raceRefs.showRace, '학생 화면에도 경주 보이기'),
       h('span', { class: 'tray-gap' }),
+      raceRefs.musicBtn,
       fullscreenBtn(),
     ),
   ));
@@ -409,6 +435,7 @@ async function toggleEnd() {
     if (!confirm('활동을 끝낼까요? 학생들은 더 입력할 수 없고, 채운 칸은 그대로 남아요.')) return;
     await act('setStatus', { status: 'ended' });
   } else {
+    if (musicOn) bgm.start();
     await act('setStatus', { status: 'playing' });
   }
 }
@@ -425,6 +452,14 @@ function patchRace() {
 
   const rank = rankTeams(teams, (t) => t.solved.length);
   const leader = Math.max(0, ...teams.map((t) => t.solved.length));
+
+  // music: speeds up as the leader nears the finish, stops when the activity ends
+  bgm.setIntensity(leader / total);
+  if (!playing) bgm.stop();
+  const doneNow = new Set(teams.filter((t) => t.finishedAt).map((t) => t.team));
+  if (finishedSeen && [...doneNow].some((x) => !finishedSeen.has(x))) bgm.finishJingle();
+  finishedSeen = doneNow;
+  patchMusicBtn();
   const started = room.startedAt ? Date.parse(room.startedAt) : 0;
   for (const t of teams) {
     const L = raceRefs.lanes.get(t.team);
