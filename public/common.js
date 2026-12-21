@@ -94,3 +94,16 @@ export function fmtElapsed(ms) {
   const m = Math.floor(s / 60);
   return `${m}:${String(s % 60).padStart(2, '0')}`;
 }
+
+// One semester map, optionally narrowed to some eras. Branch numbers run 1..N across eras.
+export function mapFor(units, eraIds) {
+  const eras = units.eras.filter((e) => !eraIds || eraIds.includes(e.id));
+  const all = eras.length === units.eras.length;
+  const branches = [];
+  eras.forEach((e, ei) => e.branches.forEach((b) => branches.push({ ...b, era: e, eraIdx: ei })));
+  return {
+    title: all ? '5학년 2학기 사회 전체' : eras.map((e) => e.title).join(', '),
+    all, eras, branches,
+    total: eras.reduce((s, e) => s + e.total, 0),
+  };
+}

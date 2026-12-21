@@ -1,4 +1,4 @@
-import { rpc, loadUnits, TEAM, h, rankTeams, poller, fmtElapsed } from '/common.js';
+import { rpc, loadUnits, TEAM, h, rankTeams, poller, fmtElapsed, mapFor } from '/common.js';
 
 const app = document.getElementById('app');
 const dlg = document.getElementById('dlg');
@@ -7,7 +7,7 @@ const RKEY = 'mm-relay-teacher-rooms';
 
 let auth = null;        // { code, key }
 let data = null;        // last teacherState
-let units = [];
+let units = null;
 let unit = null;
 let built = '';
 let loop = null;
@@ -41,40 +41,51 @@ const studentUrl = () => `${location.origin}/?room=${auth.code}`;
 // ---------------------------------------------------------------- setup
 function setupView() {
   built = 'setup';
-  let chosen = units[0]?.id;
+  const chosen = new Set(units.eras.map((e) => e.id));
   let teams = 4;
   const count = h('output', { class: 'stepper-num', 'aria-live': 'polite' }, teams);
   const step = (d) => { teams = Math.max(2, Math.min(8, teams + d)); count.textContent = teams; };
   const err = h('p', { class: 'err', role: 'alert' });
   const createBtn = h('button', { class: 'btn-chalk primary big', type: 'submit' }, '방 만들기');
-  const unitList = h('div', { class: 'unit-pick', role: 'radiogroup', 'aria-label': '단원' }, units.map((u, i) => {
+  const summary = h('p', { class: 'scope-sum', 'aria-live': 'polite' });
+  const sync = () => {
+    const m = mapFor(units, [...chosen]);
+    summary.textContent = chosen.size ? `${m.all ? '2학기 전체' : '고른 범위'}: 가지 ${m.branches.length}개, 빈칸 ${m.total}개` : '시대를 하나 이상 골라 주세요.';
+    createBtn.disabled = chosen.size === 0;
+  };
+  const eraList = h('div', { class: 'unit-pick' }, units.eras.map((u, i) => {
     const id = 'u-' + u.id;
     return h('label', { class: 'unit-opt', for: id },
-      h('input', { type: 'radio', name: 'unit', id, value: u.id, checked: i === 0, onchange: () => { chosen = u.id; } }),
+      h('input', { type: 'checkbox', id, value: u.id, checked: true, onchange: (ev) => { ev.target.checked ? chosen.add(u.id) : chosen.delete(u.id); sync(); } }),
+      h('span', { class: 'unit-opt-num' }, i + 1),
       h('span', { class: 'unit-opt-title' }, u.title),
       h('span', { class: 'unit-opt-meta' }, `가지 ${u.branches.length}개, 빈칸 ${u.total}개`),
     );
   }));
+  sync();
   const recent = rooms();
   app.replaceChildren(h('div', { class: 'board setup' },
     h('header', { class: 'setup-head' },
       h('h1', { class: 'chalk-title' }, '역사 마인드맵 달리기'),
-      h('p', { class: 'dim' }, '모둠마다 같은 마인드맵을 함께 채우고, 칠판에서 모둠별 진행을 경주로 봅니다.'),
+      h('p', { class: 'dim' }, '5학년 2학기 사회를 한 장의 마인드맵으로 모았어요. 모둠마다 같은 마인드맵을 함께 채우고, 칠판에서 모둠별 진행을 경주로 봅니다.'),
     ),
     h('form', {
       class: 'setup-form',
       async onsubmit(e) {
         e.preventDefault();
+        if (!chosen.size) return;
         createBtn.disabled = true; err.textContent = '';
         try {
-          const res = await rpc('createRoom', { unit: chosen, teamCount: teams });
+          const res = await rpc('createRoom', { eras: [...chosen], teamCount: teams });
           auth = { code: res.code, key: res.key };
-          rememberRoom({ ...auth, unit: chosen, at: Date.now() });
+          rememberRoom({ ...auth, at: Date.now() });
           location.hash = `${res.code}.${res.key}`;
         } catch (e2) { err.textContent = e2.message; createBtn.disabled = false; }
       },
     },
-      h('fieldset', {}, h('legend', {}, '단원'), unitList),
+      h('fieldset', {}, h('legend', {}, '범위'),
+        h('p', { class: 'dim small' }, '처음에는 네 시대가 모두 골라져 있어요. 수업 시간이 짧으면 일부만 남기세요.'),
+        eraList, summary),
       h('fieldset', { class: 'teams-field' }, h('legend', {}, '모둠 수'),
         h('div', { class: 'stepper' },
           h('button', { type: 'button', class: 'btn-chalk', 'aria-label': '모둠 하나 줄이기', onclick: () => step(-1) }, '−'),
@@ -89,7 +100,7 @@ function setupView() {
       h('h2', {}, '최근에 연 방'),
       h('ul', {}, recent.map((r) => h('li', {},
         h('a', { href: `#${r.code}.${r.key}` }, `방 ${r.code}`),
-        ' ', h('span', { class: 'dim' }, `${units.find((u) => u.id === r.unit)?.title || ''}, ${new Date(r.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`),
+        ' ', h('span', { class: 'dim' }, `${r.title || ''} ${new Date(r.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`),
       ))),
     ) : null,
   ));
@@ -114,9 +125,9 @@ async function tick() {
   }
   data = res;
   clockOffset = Date.parse(res.now) - Date.now();
-  unit = units.find((u) => u.id === data.room.unit);
+  if (!unit || unit.key !== data.room.unit) unit = { ...mapFor(units, data.room.eras), key: data.room.unit };
   const saved = rooms().find((r) => r.code === auth.code);
-  if (saved && !saved.unit) rememberRoom({ ...saved, unit: data.room.unit });
+  if (saved && saved.title !== unit.title) rememberRoom({ ...saved, title: unit.title });
   render();
 }
 
@@ -140,7 +151,7 @@ function topLine(extra) {
     ),
     h('div', { class: 'unit-label' },
       h('span', { class: 'unit-title' }, unit.title),
-      h('span', { class: 'dim' }, `모둠 ${data.room.teamCount}개, 빈칸 ${unit.total}개`),
+      h('span', { class: 'dim' }, `모둠 ${data.room.teamCount}개, 가지 ${unit.branches.length}개, 빈칸 ${unit.total}개`),
     ),
     extra,
   );
@@ -427,7 +438,8 @@ function patchRace() {
     const mem = students.filter((s) => s.team === t.team);
     const branches = unit.branches.map((b, i) => {
       const got = b.qs.filter((q) => t.solved.includes(q)).length;
-      return h('span', { class: 'bseg', title: `${i + 1}. ${b.title} ${got}/${b.qs.length}` },
+      const first = i > 0 && b.eraIdx !== unit.branches[i - 1].eraIdx;
+      return h('span', { class: 'bseg' + (first ? ' era-start' : ''), title: `${i + 1}. ${b.title} ${got}/${b.qs.length}` },
         h('span', { style: { height: (got / b.qs.length) * 100 + '%' } }));
     });
     return h('tr', { style: { '--c': TEAM[t.team].chalk }, onclick: () => openTeam(t.team), tabindex: '0',
@@ -473,10 +485,13 @@ async function openKey() {
   const key = await getKey();
   openDialog(
     h('h2', {}, `${unit.title} 정답`),
-    h('div', { class: 'key-grid' }, unit.branches.map((b, i) => h('section', {},
-      h('h3', {}, `${i + 1}. ${b.title}`),
-      h('ol', {}, b.qs.map((q) => h('li', { value: q }, key[q]))),
-    ))),
+    unit.eras.map((era) => h('section', { class: 'dlg-era' },
+      h('h3', { class: 'dlg-era-title' }, era.title),
+      h('div', { class: 'key-grid' }, unit.branches.filter((b) => b.era === era).map((b) => h('section', {},
+        h('h4', {}, `${unit.branches.indexOf(b) + 1}. ${b.title}`),
+        h('ol', {}, b.qs.map((q) => h('li', { value: q }, key[q]))),
+      ))),
+    )),
   );
 }
 
@@ -488,8 +503,10 @@ async function openTeam(team) {
   openDialog(
     h('h2', { style: { '--c': TEAM[team].chalk } }, h('span', { class: 'swatch' }), `${team}모둠 마인드맵`),
     h('p', { class: 'dim' }, `${solved.size} / ${unit.total}칸, 힌트 ${t?.hintsUsed ?? 0}개 사용, 오답 시도 ${t?.wrong ?? 0}번. 빈 칸에는 정답이 흐리게 보여요.`),
-    h('div', { class: 'team-map', style: { '--c': TEAM[team].chalk } }, unit.branches.map((b, i) => h('section', {},
-      h('h3', {}, `${i + 1}. ${b.title}`),
+    unit.eras.map((era) => h('section', { class: 'dlg-era' },
+      h('h3', { class: 'dlg-era-title' }, era.title),
+      h('div', { class: 'team-map', style: { '--c': TEAM[team].chalk } }, unit.branches.filter((b) => b.era === era).map((b) => h('section', {},
+      h('h4', { class: 'tm-branch' }, `${unit.branches.indexOf(b) + 1}. ${b.title}`),
       b.sections.map((s) => h('div', { class: 'tm-sec' },
         h('h4', {}, s.title),
         s.lines.map((line) => h('p', {}, line.map((p) => {
@@ -500,6 +517,7 @@ async function openTeam(team) {
         }))),
       )),
     ))),
+    )),
   );
 }
 
@@ -508,13 +526,13 @@ async function boot() {
   units = await loadUnits();
   const m = location.hash.slice(1).match(/^(\d{4})\.([a-z0-9]+)$/);
   loop?.stop();
-  built = ''; data = null; keyCache = null;
+  built = ''; data = null; keyCache = null; unit = null;
   if (!m) { auth = null; setupView(); return; }
   auth = { code: m[1], key: m[2] };
   app.replaceChildren(h('div', { class: 'board setup' }, h('p', {}, '방을 여는 중이에요.')));
   loop = poller(tick, 1500);
   const u = rooms().find((r) => r.code === auth.code);
-  if (!u) rememberRoom({ ...auth, unit: '', at: Date.now() });
+  if (!u) rememberRoom({ ...auth, at: Date.now() });
 }
 window.addEventListener('hashchange', boot);
 setInterval(() => { if (data && data.room.status !== 'lobby' && raceRefs.clock) patchRace(); }, 1000);

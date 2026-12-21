@@ -1,4 +1,4 @@
-import { rpc, loadUnits, TEAM, h, rankTeams, poller } from '/common.js';
+import { rpc, loadUnits, TEAM, h, rankTeams, poller, mapFor } from '/common.js';
 
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
@@ -161,67 +161,54 @@ function buildPlay() {
   const foot = view === 'map' ? null : h('div', { class: 'hintbar' }, refs.hintText, refs.hintBtn);
 
   app.replaceChildren(h('div', { class: 'play' }, bar, refs.status, refs.race, body, foot));
-  if (view === 'map') requestAnimationFrame(drawConnectors);
   window.scrollTo({ top: 0 });
 }
 
 function buildMap() {
-  const n = unit.branches.length;
-  const grid = h('div', { class: `mindmap n${n}` });
-  refs.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  refs.svg.setAttribute('class', 'connectors');
-  refs.svg.setAttribute('aria-hidden', 'true');
-  grid.append(refs.svg);
-  refs.hub = h('div', { class: 'hub', style: { gridArea: 'hub' } },
+  const eraCounts = [];
+  const hub = h('div', { class: 'hub' },
     h('p', { class: 'hub-title' }, unit.title),
-    h('p', { class: 'hub-sub' }, '가지를 눌러 들어가서 빈칸을 채워요. 모둠 친구가 맞힌 칸은 내 화면에도 바로 칠해져요.'),
+    h('p', { class: 'hub-sub' }, `가지 ${unit.branches.length}개, 빈칸 ${unit.total}개. 가지를 눌러 들어가서 채워요. 모둠 친구가 맞힌 칸은 내 화면에도 바로 칠해져요.`),
   );
-  grid.append(refs.hub);
-  unit.branches.forEach((b, i) => {
-    const cells = h('span', { class: 'cells', 'aria-hidden': 'true' }, b.qs.map((qid) => {
-      const c = h('i', {}); refs.cells.set(qid, c); return c;
-    }));
-    const count = h('span', { class: 'node-count' });
-    const here = h('span', { class: 'node-here' });
-    const node = h('button', {
-      class: 'node', type: 'button', style: { gridArea: 'b' + i },
-      onclick: () => go(i),
-    },
-      h('span', { class: 'node-head' }, h('span', { class: 'node-num' }, i + 1), h('span', { class: 'node-title' }, b.title)),
-      h('span', { class: 'node-pages' }, b.pages),
-      cells,
-      h('span', { class: 'node-foot' }, count, here),
+  let n = 0;
+  const eras = unit.eras.map((era, ei) => {
+    const count = h('span', { class: 'era-count' });
+    eraCounts.push({ count, era });
+    const nodes = era.branches.map((b) => {
+      const i = n++;
+      const cells = h('span', { class: 'cells', 'aria-hidden': 'true' }, b.qs.map((qid) => {
+        const c = h('i', {}); refs.cells.set(qid, c); return c;
+      }));
+      const cnt = h('span', { class: 'node-count' });
+      const here = h('span', { class: 'node-here' });
+      const node = h('button', { class: 'node', type: 'button', onclick: () => go(i) },
+        h('span', { class: 'node-head' }, h('span', { class: 'node-num' }, i + 1), h('span', { class: 'node-title' }, b.title)),
+        cells,
+        h('span', { class: 'node-foot' }, cnt, here),
+      );
+      refs.nodes.push({ node, count: cnt, here, b });
+      return node;
+    });
+    return h('section', { class: 'era' },
+      h('h2', { class: 'era-head' },
+        h('span', { class: 'era-dot', 'aria-hidden': 'true' }),
+        h('span', { class: 'era-title' }, era.title),
+        h('span', { class: 'era-sub' }, era.sub),
+        count,
+      ),
+      h('div', { class: 'era-nodes' }, nodes),
     );
-    refs.nodes.push({ node, count, here, b });
-    grid.append(node);
   });
-  return grid;
+  refs.eraCounts = eraCounts;
+  return h('div', { class: 'mindmap' }, hub, h('div', { class: 'eras' }, eras));
 }
-
-function drawConnectors() {
-  const svg = refs.svg;
-  if (!svg || !svg.isConnected) return;
-  const box = svg.parentElement.getBoundingClientRect();
-  if (getComputedStyle(svg).display === 'none') return;
-  svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
-  const hb = refs.hub.getBoundingClientRect();
-  const hx = hb.left - box.left + hb.width / 2, hy = hb.top - box.top + hb.height / 2;
-  svg.replaceChildren(...refs.nodes.map(({ node }) => {
-    const r = node.getBoundingClientRect();
-    const x = r.left - box.left + r.width / 2, y = r.top - box.top + r.height / 2;
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    const mx = (hx + x) / 2;
-    p.setAttribute('d', `M ${hx} ${hy} C ${mx} ${hy}, ${mx} ${y}, ${x} ${y}`);
-    return p;
-  }));
-}
-window.addEventListener('resize', () => { if (view === 'map') drawConnectors(); });
 
 function buildBranch(i) {
   const b = unit.branches[i];
   refs.here = h('span', { class: 'branch-here' });
   const nav = h('div', { class: 'branch-nav' },
     h('button', { class: 'link back', type: 'button', onclick: () => go('map') }, '전체 지도로'),
+    h('p', { class: 'branch-era' }, b.era.title),
     h('h2', { class: 'branch-title' }, h('span', { class: 'node-num' }, i + 1), b.title),
     h('span', { class: 'branch-pages' }, b.pages),
     refs.here,
@@ -230,8 +217,8 @@ function buildBranch(i) {
     h('h3', {}, s.title),
     s.lines.map((line) => h('p', { class: 'line' }, line.map((part) => part.q ? buildBlank(part) : part.t))),
   )));
-  const prev = i > 0 ? h('button', { class: 'pager-btn', type: 'button', onclick: () => go(i - 1) }, `이전 가지: ${unit.branches[i - 1].title}`) : h('span');
-  const next = i < unit.branches.length - 1 ? h('button', { class: 'pager-btn', type: 'button', onclick: () => go(i + 1) }, `다음 가지: ${unit.branches[i + 1].title}`) : h('span');
+  const prev = i > 0 ? h('button', { class: 'pager-btn', type: 'button', onclick: () => go(i - 1) }, `이전 가지: ${i}. ${unit.branches[i - 1].title}`) : h('span');
+  const next = i < unit.branches.length - 1 ? h('button', { class: 'pager-btn', type: 'button', onclick: () => go(i + 1) }, `다음 가지: ${i + 2}. ${unit.branches[i + 1].title}`) : h('span');
   return h('div', { class: 'branch' }, nav, sheet, h('div', { class: 'pager' }, prev, next));
 }
 
@@ -372,6 +359,9 @@ function patchPlay() {
     n.here.textContent = here.length ? here.join(', ') : '';
     n.node.setAttribute('aria-label', `${i + 1}번 가지 ${n.b.title}, ${got}칸 채움, 전체 ${n.b.qs.length}칸${here.length ? ', 지금 ' + here.join(', ') + ' 있음' : ''}`);
   }
+  for (const { count, era } of refs.eraCounts || []) {
+    count.textContent = `${era.branches.reduce((s, b) => s + b.qs.filter((q) => solved.has(q)).length, 0)} / ${era.total}`;
+  }
   if (refs.here) {
     const here = mates.filter((m) => m.online && m.branch === view && m.id !== me.id).map((m) => m.name);
     refs.here.textContent = here.length ? `같이 보는 친구: ${here.join(', ')}` : '';
@@ -427,7 +417,7 @@ async function tick() {
     throw e;
   }
   const units = await loadUnits();
-  unit = units.find((u) => u.id === data.room.unit);
+  if (!unit || unit.key !== data.room.unit) unit = { ...mapFor(units, data.room.eras), key: data.room.unit };
   if (data.room.status === 'lobby' || !data.me.team) {
     view = 'map';
     waitView();
