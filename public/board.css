@@ -100,10 +100,11 @@ legend { font-family: var(--display); font-size: 26px; margin-bottom: 12px; }
 /* ---------- lobby ---------- */
 .lobby-grid { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 40px; margin-top: 26px; }
 .join-panel { display: grid; align-content: start; justify-items: start; }
-.join-step { margin: 0; font-size: 16px; color: var(--chalk-dim); }
-.join-url { font-size: 24px; font-weight: 700; margin: 2px 0 20px; word-break: break-all; }
-.join-code { font-family: var(--display); font-size: 120px; line-height: 1; margin: 4px 0 22px; letter-spacing: .06em; filter: url(#chalk); }
-.qr { padding: 10px; background: var(--chalk); border-radius: 4px; margin-bottom: 14px; line-height: 0; }
+.join-step { margin: 0; font-size: 16px; color: var(--chalk-dim); word-break: keep-all; }
+.join-url { font-size: 21px; font-weight: 700; margin: 0 0 10px; word-break: break-all; }
+.join-step.later { margin-top: 26px; }
+.join-code { font-family: var(--display); font-size: 96px; line-height: 1; margin: 4px 0 18px; letter-spacing: .06em; filter: url(#chalk); }
+.qr { padding: 10px; background: var(--chalk); border-radius: 4px; margin: 10px 0 14px; line-height: 0; }
 .qr svg { display: block; width: 168px; height: 168px; }
 .assign-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .assign-head h2 { font-family: var(--display); font-weight: 400; font-size: 30px; margin: 0; }

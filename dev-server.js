@@ -20,7 +20,7 @@ http.createServer(async (req, res) => {
     res.end(JSON.stringify(out.body));
     return;
   }
-  const rel = routes[url.pathname] || normalize(url.pathname).replace(/^\/+/, '');
+  const rel = routes[url.pathname] || (/^\/r\/\d{4}\/?$/.test(url.pathname) ? 'index.html' : normalize(url.pathname).replace(/^\/+/, ''));
   try {
     const data = await readFile(join(root, rel));
     res.writeHead(200, { 'content-type': types[extname(rel)] || 'application/octet-stream' });

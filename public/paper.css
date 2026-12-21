@@ -64,6 +64,9 @@ mark { background: linear-gradient(transparent 38%, var(--hl) 38%, var(--hl) 92%
 }
 .join-form .btn-ink { justify-self: start; }
 
+.invite-room { margin: 0 0 var(--line); display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.invite-code { font-family: var(--display); font-size: 40px; line-height: calc(var(--line) * 2); }
+
 /* ---------- waiting ---------- */
 .me-name { margin: 0; color: var(--pencil); font-size: 17px; }
 .wait-head { font-family: var(--display); font-weight: 400; font-size: 36px; line-height: calc(var(--line) * 2); margin: 0; }

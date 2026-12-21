@@ -36,7 +36,17 @@ const act = async (action, extra = {}) => {
     return res;
   } catch (e) { toast(e.message); throw e; }
 };
-const studentUrl = () => `${location.origin}/?room=${auth.code}`;
+const studentUrl = () => `${location.origin}/r/${auth.code}`;
+async function copyInvite() {
+  const url = studentUrl();
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('초대 링크를 복사했어요. 학급 메신저나 패들렛에 붙여 넣으세요.');
+  } catch {
+    window.prompt('아래 초대 링크를 복사하세요.', url);
+  }
+}
+const inviteBtn = (label = '초대 링크 복사') => h('button', { class: 'btn-chalk', type: 'button', onclick: copyInvite }, label);
 
 // ---------------------------------------------------------------- setup
 function setupView() {
@@ -185,11 +195,12 @@ function buildLobby() {
     topLine(null),
     h('div', { class: 'lobby-grid' },
       h('section', { class: 'join-panel' },
-        h('p', { class: 'join-step' }, '학생 기기에서 이 주소를 열어요'),
-        h('p', { class: 'join-url' }, location.host),
-        h('p', { class: 'join-step' }, '방 번호를 넣어요'),
-        h('p', { class: 'join-code' }, data.room.code),
+        h('p', { class: 'join-step' }, 'QR을 찍거나 초대 링크를 열면 이름만 쓰고 바로 들어와요'),
         qr,
+        h('p', { class: 'join-url' }, `${location.host}/r/${data.room.code}`),
+        inviteBtn(),
+        h('p', { class: 'join-step later' }, '주소만 열었다면 이 방 번호를 넣어요'),
+        h('p', { class: 'join-code' }, data.room.code),
         h('p', { class: 'dim' }, '들어온 학생 ', lobbyRefs.joined, '명'),
       ),
       h('section', { class: 'assign-panel' },
@@ -376,6 +387,7 @@ function buildRace() {
       raceRefs.endBtn,
       h('button', { class: 'btn-chalk', type: 'button', onclick: () => { showRoster = !showRoster; built = ''; render(); } }, showRoster ? '모둠 편성 닫기' : '모둠 편성 열기'),
       h('button', { class: 'btn-chalk', type: 'button', onclick: openKey }, '정답 보기'),
+      inviteBtn(),
       h('label', { class: 'check', for: 'show-race' }, raceRefs.showRace, '학생 화면에도 경주 보이기'),
       h('span', { class: 'tray-gap' }),
       fullscreenBtn(),

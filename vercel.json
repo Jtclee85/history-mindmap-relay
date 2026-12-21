@@ -4,6 +4,10 @@
     {
       "source": "/teacher",
       "destination": "/teacher.html"
+    },
+    {
+      "source": "/r/:code",
+      "destination": "/"
     }
   ],
   "functions": {

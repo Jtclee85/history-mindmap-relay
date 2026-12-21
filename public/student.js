@@ -33,6 +33,7 @@ function toast(msg, kind = 'info') {
 // ---------------------------------------------------------------- join
 function joinView(prefill = {}) {
   built = 'join';
+  const invited = /^\d{4}$/.test(prefill.code || '') && prefill.invited;
   const code = h('input', {
     id: 'code', class: 'code-input', inputmode: 'numeric', autocomplete: 'off', maxlength: '4',
     pattern: '[0-9]{4}', required: true, value: prefill.code || '', 'aria-describedby': 'join-err',
@@ -41,21 +42,27 @@ function joinView(prefill = {}) {
   const err = h('p', { id: 'join-err', class: 'err', role: 'alert' });
   const btn = h('button', { type: 'submit', class: 'btn-ink' }, '들어가기');
   code.addEventListener('input', () => { code.value = code.value.replace(/\D/g, '').slice(0, 4); });
+  const codeRow = invited
+    ? h('p', { class: 'invite-room' }, h('span', { class: 'invite-code' }, `방 ${prefill.code}`), ' ',
+        h('button', { type: 'button', class: 'link', onclick: () => joinView({ name: name.value }) }, '다른 방 번호 쓰기'))
+    : [h('label', { for: 'code' }, '방 번호'), code];
   const form = h('form', {
     class: 'join-form', novalidate: true,
     async onsubmit(e) {
       e.preventDefault();
       err.textContent = '';
-      if (!/^\d{4}$/.test(code.value)) { err.textContent = '방 번호 네 자리를 써 주세요.'; code.focus(); return; }
+      const roomCode = invited ? prefill.code : code.value;
+      if (!/^\d{4}$/.test(roomCode)) { err.textContent = '방 번호 네 자리를 써 주세요.'; code.focus(); return; }
       if (!name.value.trim()) { err.textContent = '이름을 써 주세요.'; name.focus(); return; }
       btn.disabled = true; btn.textContent = '들어가는 중';
       try {
         const prev = readSession();
         const res = await rpc('join', {
-          code: code.value, name: name.value,
-          studentId: prev && prev.code === code.value ? prev.studentId : undefined,
+          code: roomCode, name: name.value,
+          studentId: prev && prev.code === roomCode ? prev.studentId : undefined,
         });
         saveSession({ code: res.code, studentId: res.studentId, name: name.value.trim() });
+        if (location.pathname !== '/') history.replaceState(null, '', '/');
         startLoop();
       } catch (e2) {
         err.textContent = e2.message;
@@ -63,16 +70,18 @@ function joinView(prefill = {}) {
       }
     },
   },
-    h('label', { for: 'code' }, '방 번호'), code,
+    codeRow,
     h('label', { for: 'name' }, '내 이름'), name,
     err, btn,
   );
   app.replaceChildren(h('section', { class: 'page join' },
     h('h1', { class: 'title' }, '역사 마인드맵 달리기'),
-    h('p', { class: 'lead' }, '선생님이 칠판에 띄운 방 번호와 내 이름을 쓰면, 모둠 친구들과 같은 마인드맵을 함께 채워요.'),
+    h('p', { class: 'lead' }, invited
+      ? '선생님이 보낸 초대 링크로 들어왔어요. 내 이름만 쓰면 바로 입장해요.'
+      : '선생님이 칠판에 띄운 방 번호와 내 이름을 쓰면, 모둠 친구들과 같은 마인드맵을 함께 채워요.'),
     form,
   ));
-  (prefill.code ? name : code).focus();
+  (invited || prefill.code ? name : code).focus();
 }
 
 // ---------------------------------------------------------------- waiting
@@ -105,7 +114,7 @@ function leave() {
   const code = session?.code;
   saveSession(null);
   data = null; built = '';
-  joinView({ code });
+  joinView({ code, invited: true });
 }
 
 // ---------------------------------------------------------------- play
@@ -408,7 +417,7 @@ async function tick() {
     if (e.code === 'gone' || e.code === 'no_room') {
       const code = session.code, name = session.name;
       saveSession(null); data = null;
-      joinView({ code: e.code === 'gone' ? code : '', name });
+      joinView({ code: e.code === 'gone' ? code : '', name, invited: e.code === 'gone' });
       toast(e.message, 'bad');
       throw Object.assign(new Error('stop'), { fatal: true });
     }
@@ -433,7 +442,10 @@ function startLoop() {
   loop = poller(tick, 2000);
 }
 
-const params = new URLSearchParams(location.search);
-const urlRoom = params.get('room');
-if (session && (!urlRoom || urlRoom === session.code)) startLoop();
-else joinView({ code: urlRoom || '' });
+// Invite links: /r/1234 (also accepts the older /?room=1234)
+const pathRoom = location.pathname.match(/^\/r\/(\d{4})\/?$/)?.[1];
+const urlRoom = pathRoom || new URLSearchParams(location.search).get('room');
+if (session && (!urlRoom || urlRoom === session.code)) {
+  if (urlRoom) history.replaceState(null, '', '/');
+  startLoop();
+} else joinView({ code: urlRoom || '', invited: !!urlRoom });
