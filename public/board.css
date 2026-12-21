@@ -61,7 +61,7 @@ legend { font-family: var(--display); font-size: 26px; margin-bottom: 12px; }
   border: 2px dashed var(--chalk-faint); border-radius: 4px; min-height: 120px;
 }
 .unit-opt input { position: absolute; opacity: 0; }
-.unit-opt-title { font-family: var(--display); font-size: 25px; line-height: 1.25; }
+.unit-opt-title { font-family: var(--display); font-size: 25px; line-height: 1.25; word-break: keep-all; }
 .unit-opt-meta { color: var(--chalk-dim); font-size: 15px; }
 .unit-opt:has(input:checked) { border: 2px solid #F1D36B; background: rgba(241, 211, 107, .08); }
 .unit-opt:has(input:focus-visible) { outline: 3px solid #F1D36B; outline-offset: 3px; }
@@ -76,7 +76,7 @@ legend { font-family: var(--display); font-size: 26px; margin-bottom: 12px; }
 .room-id { display: flex; align-items: baseline; gap: 12px; }
 .room-code { font-family: var(--display); font-size: 44px; letter-spacing: .08em; line-height: 1; }
 .unit-label { display: grid; }
-.unit-title { font-family: var(--display); font-size: 26px; }
+.unit-title { font-family: var(--display); font-size: 26px; word-break: keep-all; }
 .race-meta { margin-left: auto; display: flex; align-items: baseline; gap: 16px; }
 .phase { font-size: 16px; color: var(--chalk-dim); }
 .clock { font-family: var(--display); font-size: 44px; font-variant-numeric: tabular-nums; line-height: 1; }
